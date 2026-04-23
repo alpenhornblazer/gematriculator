@@ -1,0 +1,627 @@
+<!DOCTYPE html>
+<!--
+  Gematriaculator — dual-purpose file.
+
+  • For VS Code "Go Live" preview: open this file directly; it is a full HTML5
+    page. Wordlists load from sibling files words_en_freq.txt / words_de_freq.txt.
+  • For WordPress: in Admin → Post → Custom HTML block, paste ONLY the content
+    between the markers <!-- WP-PASTE-START --> and <!-- WP-PASTE-END --> below.
+    The script auto-detects WordPress hostname and uses the Media Library URLs
+    configured in the CONFIG block.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Gematriaculator — Go Live preview</title>
+  <style>
+    body { margin: 0; padding: 2em 1em; background: #ededed; font-family: Georgia, serif; }
+    .gc-wrap { max-width: 900px; margin: 0 auto; }
+    .gc-hint { font-size: 0.82em; color: #666; text-align: center; margin-top: 1em; }
+  </style>
+</head>
+<body>
+<div class="gc-wrap">
+
+<!-- WP-PASTE-START -->
+<div class="gc-launcher">
+  <button id="gc-open" type="button" class="gc-launch-btn">
+    <span class="gc-launch-label">Open the Gematriaculator</span>
+    <span class="gc-launch-sub">A=1 · B=2 · … · Z=26</span>
+  </button>
+</div>
+
+<div id="gc-overlay" class="gc-overlay" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="gc-title">
+<button id="gc-close" class="gc-close" type="button" aria-label="Close">×</button>
+<div id="gematriaculator">
+  <header class="gc-head">
+    <h3 id="gc-title" class="gc-title">Gematriaculator</h3>
+    <p class="gc-sub">A=1 · B=2 · … · Z=26</p>
+  </header>
+
+  <div class="gc-display">
+    <input id="gc-target" type="number" inputmode="numeric" min="1" value="32" aria-label="Target number" />
+  </div>
+
+  <div class="gc-segment" role="tablist" aria-label="Language">
+    <button type="button" class="gc-seg" data-lang="b" aria-pressed="true">Both</button>
+    <button type="button" class="gc-seg" data-lang="d" aria-pressed="false">DE</button>
+    <button type="button" class="gc-seg" data-lang="e" aria-pressed="false">EN</button>
+  </div>
+
+  <div class="gc-row">
+    <label class="gc-mini">
+      <span>Min</span>
+      <input id="gc-min" type="number" min="1" max="30" value="3" />
+    </label>
+    <label class="gc-mini">
+      <span>Max</span>
+      <input id="gc-max" type="number" min="1" max="30" value="20" />
+    </label>
+    <label class="gc-mini">
+      <span>Limit</span>
+      <select id="gc-limit">
+        <option value="20">20</option>
+        <option value="50" selected>50</option>
+        <option value="200">200</option>
+        <option value="-1">all</option>
+      </select>
+    </label>
+  </div>
+
+  <button id="gc-go" type="button" class="gc-go-btn">= Calculate</button>
+
+  <div id="gc-status" class="gc-status" aria-live="polite"></div>
+
+  <div class="gc-results">
+    <section class="gc-col" id="gc-col-de">
+      <h4>Deutsch <span id="gc-count-de"></span></h4>
+      <ol id="gc-list-de"></ol>
+    </section>
+    <section class="gc-col" id="gc-col-en">
+      <h4>English <span id="gc-count-en"></span></h4>
+      <ol id="gc-list-en"></ol>
+    </section>
+  </div>
+
+  <p class="gc-foot">
+    <code>DAMN</code>=32 · <code>OLÉ</code>=32 · <code>BACH</code>=14
+  </p>
+</div>
+</div>
+
+<!-- Hidden select kept so existing JS that reads $("gc-lang").value keeps working -->
+<select id="gc-lang" hidden><option value="b" selected></option></select>
+
+<style>
+  /* Launcher button (inline in post) */
+  .gc-launcher {
+    display: flex;
+    justify-content: center;
+    margin: 2em 0;
+  }
+  .gc-launch-btn {
+    font-family: Georgia, "Times New Roman", serif;
+    background: #1a1a1a;
+    color: #fff;
+    border: 1px solid #1a1a1a;
+    padding: 1em 2em;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.25em;
+    transition: background 0.15s ease;
+  }
+  .gc-launch-btn:hover { background: #8b0000; border-color: #8b0000; }
+  .gc-launch-label {
+    font-size: 1.15em;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+  .gc-launch-sub {
+    font-size: 0.85em;
+    opacity: 0.75;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+  }
+
+  /* Modal overlay — 10px frame of blurred WP background visible at edges */
+  .gc-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 10px;
+    background: rgba(20, 20, 20, 0.35);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    box-sizing: border-box;
+  }
+  .gc-overlay.gc-open {
+    display: flex;
+  }
+  .gc-overlay #gematriaculator {
+    margin: 0;
+    width: min(420px, calc(100vw - 20px));
+    aspect-ratio: 9 / 16;
+    max-height: calc(100vh - 20px);
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.4);
+    border-radius: 18px;
+    background: #f4f3ef;
+    border: 1px solid #c9c6bf;
+  }
+  /* When viewport too short to honor 9:16, drop aspect-ratio and fill height */
+  @media (max-aspect-ratio: 9/16) {
+    .gc-overlay #gematriaculator {
+      aspect-ratio: auto;
+      height: calc(100vh - 20px);
+    }
+  }
+  .gc-close {
+    position: fixed;
+    top: 18px;
+    left: 18px;
+    z-index: 10001;
+    width: 2.4em;
+    height: 2.4em;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #8b0000;
+    color: #fff;
+    border: 3px solid #fff;
+    border-radius: 50%;
+    font-size: 1.6em;
+    font-weight: 900;
+    line-height: 1;
+    padding: 0;
+    cursor: pointer;
+    font-family: Arial, sans-serif;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.5);
+  }
+  .gc-close:hover { background: #000; color: #fff; border-color: #fff; }
+
+  body.gc-locked { overflow: hidden; }
+
+  #gematriaculator {
+    --gc-ink: #1a1a1a;
+    --gc-mute: #6c6c6c;
+    --gc-line: #d4d1ca;
+    --gc-bg: #f4f3ef;
+    --gc-panel: #ffffff;
+    --gc-accent: #8b0000;
+    --gc-display: #1c1c1c;
+    --gc-display-ink: #e7f3dc;
+    font-family: Georgia, "Times New Roman", serif;
+    color: var(--gc-ink);
+    line-height: 1.4;
+  }
+  #gematriaculator * { box-sizing: border-box; }
+
+  /* Header */
+  #gematriaculator .gc-head {
+    padding: 14px 18px 10px;
+    text-align: center;
+    border-bottom: 1px solid var(--gc-line);
+    flex-shrink: 0;
+  }
+  #gematriaculator .gc-title {
+    font-size: 1.25em;
+    font-weight: 700;
+    margin: 0;
+    letter-spacing: 0.02em;
+  }
+  #gematriaculator .gc-sub {
+    color: var(--gc-mute);
+    font-size: 0.8em;
+    margin: 0.2em 0 0;
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+  }
+
+  /* LCD-style display */
+  #gematriaculator .gc-display {
+    margin: 12px 14px 0;
+    background: var(--gc-display);
+    border-radius: 10px;
+    padding: 14px 18px;
+    flex-shrink: 0;
+    box-shadow: inset 0 2px 6px rgba(0,0,0,0.4);
+  }
+  #gematriaculator .gc-display input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    outline: 0;
+    color: var(--gc-display-ink);
+    font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+    font-size: 2.4em;
+    font-weight: 600;
+    text-align: right;
+    letter-spacing: 0.03em;
+    padding: 0;
+    font-variant-numeric: tabular-nums;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  #gematriaculator .gc-display input::-webkit-outer-spin-button,
+  #gematriaculator .gc-display input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+  }
+
+  /* Language segmented control */
+  #gematriaculator .gc-segment {
+    display: flex;
+    gap: 6px;
+    padding: 10px 14px 0;
+    flex-shrink: 0;
+  }
+  #gematriaculator .gc-seg {
+    flex: 1;
+    font-family: Georgia, serif;
+    font-size: 0.85em;
+    padding: 0.7em 0;
+    background: var(--gc-panel);
+    color: var(--gc-ink);
+    border: 1px solid var(--gc-line);
+    border-radius: 8px;
+    cursor: pointer;
+    letter-spacing: 0.06em;
+    font-variant: small-caps;
+    transition: background 0.12s ease, color 0.12s ease;
+  }
+  #gematriaculator .gc-seg[aria-pressed="true"] {
+    background: var(--gc-ink);
+    color: #fff;
+    border-color: var(--gc-ink);
+  }
+
+  /* Min / Max / Limit row */
+  #gematriaculator .gc-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 6px;
+    padding: 10px 14px 0;
+    flex-shrink: 0;
+  }
+  #gematriaculator .gc-mini {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 0.7em;
+    color: var(--gc-mute);
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+  }
+  #gematriaculator .gc-mini input,
+  #gematriaculator .gc-mini select {
+    font-family: Georgia, serif;
+    font-size: 1.15em;
+    color: var(--gc-ink);
+    background: var(--gc-panel);
+    border: 1px solid var(--gc-line);
+    border-radius: 6px;
+    padding: 0.35em 0.5em;
+    text-align: center;
+    -moz-appearance: textfield;
+    appearance: textfield;
+  }
+  #gematriaculator .gc-mini input::-webkit-outer-spin-button,
+  #gematriaculator .gc-mini input::-webkit-inner-spin-button {
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+  }
+
+  /* Big Calculate button */
+  #gematriaculator .gc-go-btn {
+    margin: 12px 14px 0;
+    padding: 0.9em 1em;
+    background: var(--gc-ink);
+    color: #fff;
+    border: 1px solid var(--gc-ink);
+    border-radius: 10px;
+    font-family: Georgia, serif;
+    font-size: 1.1em;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    cursor: pointer;
+    flex-shrink: 0;
+    box-shadow: 0 2px 0 #000;
+    transition: background 0.12s ease, transform 0.05s ease, box-shadow 0.05s ease;
+  }
+  #gematriaculator .gc-go-btn:hover { background: var(--gc-accent); border-color: var(--gc-accent); }
+  #gematriaculator .gc-go-btn:active { transform: translateY(1px); box-shadow: 0 1px 0 #000; }
+  #gematriaculator .gc-go-btn:disabled { opacity: 0.5; cursor: wait; }
+
+  /* Status line */
+  #gematriaculator .gc-status {
+    min-height: 1.2em;
+    color: var(--gc-mute);
+    font-size: 0.75em;
+    font-style: italic;
+    text-align: center;
+    padding: 6px 14px 0;
+    flex-shrink: 0;
+  }
+
+  /* Results — fills remaining space, scrolls */
+  #gematriaculator .gc-results {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    padding: 8px 14px 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    min-height: 0;
+  }
+  #gematriaculator .gc-col h4 {
+    font-size: 0.82em;
+    margin: 0 0 4px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid var(--gc-line);
+    font-variant: small-caps;
+    letter-spacing: 0.08em;
+    color: var(--gc-mute);
+    font-weight: 700;
+  }
+  #gematriaculator .gc-col h4 span {
+    color: var(--gc-mute);
+    font-weight: normal;
+    font-size: 0.95em;
+    margin-left: 0.4em;
+  }
+  #gematriaculator ol {
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+  }
+  #gematriaculator ol li {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    padding: 5px 0;
+    border-bottom: 1px dotted var(--gc-line);
+    font-size: 0.92em;
+  }
+  #gematriaculator ol li .w {
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    flex-shrink: 0;
+  }
+  #gematriaculator ol li .b {
+    color: var(--gc-mute);
+    font-size: 0.78em;
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    text-align: right;
+    word-break: break-all;
+  }
+
+  /* Foot */
+  #gematriaculator .gc-foot {
+    margin: 0;
+    padding: 8px 14px 12px;
+    border-top: 1px solid var(--gc-line);
+    color: var(--gc-mute);
+    font-size: 0.72em;
+    text-align: center;
+    flex-shrink: 0;
+  }
+  #gematriaculator code {
+    font-family: "SF Mono", Menlo, Consolas, monospace;
+    font-size: 0.92em;
+    background: var(--gc-panel);
+    padding: 0.1em 0.35em;
+    border: 1px solid var(--gc-line);
+    border-radius: 3px;
+  }
+</style>
+
+<script>
+(function () {
+  // === CONFIG =============================================================
+  // Production URLs — upload words_en_freq.txt and words_de_freq.txt to
+  // WP Media Library, paste the resulting URLs here.
+  const WORDLIST_EN_URL = "/wp-content/uploads/2026/04/words_en_freq.txt";
+  const WORDLIST_DE_URL = "/wp-content/uploads/2026/04/words_de_freq.txt";
+
+  // Local preview (Go Live / file://) — relative to this HTML file.
+  const WORDLIST_EN_LOCAL = "words_en_freq.txt";
+  const WORDLIST_DE_LOCAL = "words_de_freq.txt";
+
+  // Auto-detect: treat localhost, 127.x, VS Code Go Live ports (5500/5501),
+  // and file:// as local preview mode.
+  const h = location.hostname || "";
+  const isLocal = h === "" || h === "localhost" || h === "127.0.0.1" ||
+                  h.startsWith("192.168.") || location.protocol === "file:";
+  const EN_URL = isLocal ? WORDLIST_EN_LOCAL : WORDLIST_EN_URL;
+  const DE_URL = isLocal ? WORDLIST_DE_LOCAL : WORDLIST_DE_URL;
+  // ========================================================================
+
+  const cache = { en: null, de: null };
+  const $ = (id) => document.getElementById(id);
+
+  function stripDiacritics(s) {
+    return s.normalize("NFD").replace(/\p{M}+/gu, "");
+  }
+  function normalize(w) {
+    return stripDiacritics(w).toUpperCase().replace(/ß/g, "SS");
+  }
+  function wordSum(w) {
+    const s = normalize(w);
+    let total = 0;
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 65 && c <= 90) total += c - 64;
+      else return -1;
+    }
+    return total;
+  }
+  function breakdown(w) {
+    const s = normalize(w);
+    const parts = [];
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 65 && c <= 90) parts.push(c - 64);
+    }
+    return parts.join("+");
+  }
+
+  async function loadWords(url, key) {
+    if (cache[key]) return cache[key];
+    const resp = await fetch(url, { cache: "force-cache" });
+    if (!resp.ok) throw new Error(`Failed to load ${url} (${resp.status})`);
+    const text = await resp.text();
+    const out = [];
+    const seen = new Set();
+    for (const raw of text.split(/\r?\n/)) {
+      const line = raw.trim();
+      if (!line || line.startsWith("#")) continue;
+      const word = line.split(/\s+/)[0];
+      if (!word) continue;
+      const low = word.toLowerCase();
+      if (seen.has(low)) continue;
+      seen.add(low);
+      out.push(word);
+    }
+    cache[key] = out;
+    return out;
+  }
+
+  function findMatches(words, target, minLen, maxLen) {
+    const out = [];
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i];
+      if (w.length < minLen || w.length > maxLen) continue;
+      if (wordSum(w) !== target) continue;
+      out.push(w);
+    }
+    return out;
+  }
+
+  function renderList(listEl, countEl, matches, target, limit) {
+    listEl.innerHTML = "";
+    countEl.textContent = matches.length === 0 ? "(no matches)" : `(${matches.length})`;
+    const shown = limit < 0 ? matches : matches.slice(0, limit);
+    for (const w of shown) {
+      const li = document.createElement("li");
+      const W = document.createElement("span"); W.className = "w"; W.textContent = normalize(w);
+      const B = document.createElement("span"); B.className = "b"; B.textContent = `${breakdown(w)} = ${target}`;
+      li.appendChild(W); li.appendChild(B);
+      listEl.appendChild(li);
+    }
+    if (limit >= 0 && matches.length > limit) {
+      const li = document.createElement("li");
+      li.style.color = "var(--gc-mute)";
+      li.style.fontStyle = "italic";
+      li.textContent = `… ${matches.length - limit} more`;
+      listEl.appendChild(li);
+    }
+  }
+
+  async function run() {
+    const target = parseInt($("gc-target").value, 10);
+    const lang = $("gc-lang").value;
+    const limit = parseInt($("gc-limit").value, 10);
+    const minLen = Math.max(1, parseInt($("gc-min").value, 10) || 1);
+    const maxLen = Math.max(minLen, parseInt($("gc-max").value, 10) || 20);
+
+    if (!Number.isFinite(target) || target < 1) {
+      $("gc-status").textContent = "Enter a number ≥ 1.";
+      return;
+    }
+
+    const btn = $("gc-go");
+    btn.disabled = true;
+    $("gc-status").textContent = "Loading wordlist…";
+
+    try {
+      const jobs = [];
+      if (lang === "d" || lang === "b") jobs.push(loadWords(DE_URL, "de"));
+      if (lang === "e" || lang === "b") jobs.push(loadWords(EN_URL, "en"));
+      await Promise.all(jobs);
+
+      $("gc-col-de").style.display = (lang === "e") ? "none" : "";
+      $("gc-col-en").style.display = (lang === "d") ? "none" : "";
+
+      if (lang === "d" || lang === "b") {
+        const matches = findMatches(cache.de, target, minLen, maxLen);
+        renderList($("gc-list-de"), $("gc-count-de"), matches, target, limit);
+      }
+      if (lang === "e" || lang === "b") {
+        const matches = findMatches(cache.en, target, minLen, maxLen);
+        renderList($("gc-list-en"), $("gc-count-en"), matches, target, limit);
+      }
+      $("gc-status").textContent = `Target ${target} · length ${minLen}–${maxLen}` + (isLocal ? " · local mode" : "");
+    } catch (err) {
+      $("gc-status").textContent = `Error: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  $("gc-go").addEventListener("click", run);
+  $("gc-target").addEventListener("keydown", (e) => { if (e.key === "Enter") run(); });
+
+  // Segmented language control ↔ hidden <select id="gc-lang">
+  const segs = document.querySelectorAll("#gematriaculator .gc-seg");
+  segs.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const lang = btn.getAttribute("data-lang");
+      segs.forEach((b) => b.setAttribute("aria-pressed", b === btn ? "true" : "false"));
+      const sel = $("gc-lang");
+      if (sel.querySelector(`option[value="${lang}"]`) == null) {
+        const opt = document.createElement("option");
+        opt.value = lang;
+        sel.appendChild(opt);
+      }
+      sel.value = lang;
+    });
+  });
+
+  // === Modal open/close ==================================================
+  const overlay = $("gc-overlay");
+  let lastFocus = null;
+
+  function openModal() {
+    lastFocus = document.activeElement;
+    overlay.classList.add("gc-open");
+    overlay.setAttribute("aria-hidden", "false");
+    document.body.classList.add("gc-locked");
+    setTimeout(() => $("gc-target").focus(), 30);
+  }
+  function closeModal() {
+    overlay.classList.remove("gc-open");
+    overlay.setAttribute("aria-hidden", "true");
+    document.body.classList.remove("gc-locked");
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  }
+
+  $("gc-open").addEventListener("click", openModal);
+  $("gc-close").addEventListener("click", closeModal);
+  overlay.addEventListener("click", (e) => {
+    if (e.target === overlay) closeModal();
+  });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && overlay.classList.contains("gc-open")) closeModal();
+  });
+})();
+</script>
+<!-- WP-PASTE-END -->
+
+<p class="gc-hint">Local preview mode — wordlists loaded from sibling .txt files. In production, lists are served from the WordPress Media Library.</p>
+</div>
+</body>
+</html>
